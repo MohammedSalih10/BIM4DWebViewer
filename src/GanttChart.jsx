@@ -20,15 +20,16 @@ const ROW_H = 24;
 // Actual Finish. The BL pair is added only when a baseline is loaded -- see `leftW` in
 // the component. Without one, BL Start/Finish would be a verbatim copy of Start/Finish,
 // since both would read the same fields off the same file.
-const LEFT_W_BASE = 700;
+const LEFT_W_BASE = 746;   // was 700; +46 for the column-separator insets (4 dates x6, Var +6, Float +16)
 const HEADER_H = 36;
 // At Day zoom the header splits into two bands: a month heading on top of the
 // weekday cells below, since "Mon"/"Tue" alone carries no month context. Carved out
 // of HEADER_H rather than added on top, so nothing downstream that positions off
 // HEADER_H (rows, playhead, scroll-into-view) needs to know the zoom level.
 const MONTH_ROW_H = 16;
-// Wide enough for the longest header, "Actual Finish", at the header font size below.
-const DATE_W = 78;
+// Date column width, including its separator line and insets (see colSep below).
+// Longer headers ("Actual Finish") wrap to two lines rather than widen the column.
+const DATE_W = 84;
 const BAR_H = 13;
 // The seek slider's floor when the playback row runs out of room -- see MIN_SLIDER_W's
 // use on that row: Play and the date box hold their size, so the slider is what
@@ -57,14 +58,33 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Data cells run a size bigger than the header labels (dateHead, below) -- the header's
-// width is set to fit "Actual Finish" exactly, but a DATE like "2027-01-27" is shorter
-// than that at any reasonable size, so the data columns have the slack to read larger.
-const dateCell = { width: DATE_W, color: "var(--ink-400)", fontFamily: "var(--font-mono)", fontSize: 11.5 };
+// Task-table column separators. Every column after Code draws a 1px line on its left
+// edge, spanning the full row/header height so header and body form one continuous
+// grid. border-box: the line and the 6px inset come out of the column's own width
+// (DATE_W etc. are sized for that), so text never runs into the next line.
+//   body   -> --line-soft: quiet, about the weight of the row dividers
+//   header -> --line:      one step stronger, so the heading band reads as a frame
+const colSep = (color) => ({
+  alignSelf: "stretch", display: "flex", alignItems: "center", boxSizing: "border-box",
+  paddingLeft: 6, paddingRight: 4, borderLeft: `1px solid ${color}`, overflow: "hidden",
+});
+const cellSep = colSep("var(--line-soft)");
+const headSep = colSep("var(--line)");
 
-// Explicit size + nowrap so the four full labels cannot wrap or clip whatever the
-// surrounding font size happens to be.
-const dateHead = { width: DATE_W, color: "var(--ink-500)", fontSize: 11, whiteSpace: "nowrap" };
+// Data cells run a size bigger than the header labels -- a date like "2027-01-27" is
+// short enough at this size to fit the column with room to spare.
+const dateCell = { ...cellSep, width: DATE_W, color: "var(--ink-400)", fontFamily: "var(--font-mono)",
+                   fontSize: 11.5, whiteSpace: "nowrap" };
+
+// Header labels may wrap onto two lines ("Actual / Finish") instead of overflowing
+// across the next column's separator; HEADER_H fits two lines at this size.
+const dateHead = { ...headSep, width: DATE_W, color: "var(--ink-500)", fontSize: 11,
+                   lineHeight: 1.15, whiteSpace: "normal" };
+
+// Right-aligned numeric columns (Var / Float).
+const NUM_W = 50;
+const numCell = { ...cellSep, width: NUM_W, justifyContent: "flex-end", whiteSpace: "nowrap" };
+const numHead = { ...headSep, width: NUM_W, justifyContent: "flex-end", whiteSpace: "nowrap" };
 
 /**
  * Actual-date cells. These are RECORDED FACTS ONLY -- an activity with no actual leaves
@@ -166,8 +186,7 @@ const TaskRow = React.memo(function TaskRow({
                       flexShrink: 0 }}>
           {t.code}
         </span>
-        <span style={{ flex: 1, display: "flex", alignItems: "center", gap: 4,
-                       paddingLeft: t.depth * 12, overflow: "hidden" }}>
+        <span style={{ ...cellSep, flex: 1, gap: 4, paddingLeft: 6 + t.depth * 12 }}>
           <span
             onClick={e => {
               if (!hasKids) return;
@@ -206,11 +225,11 @@ const TaskRow = React.memo(function TaskRow({
           {t.actualFinish ? fmt(t.actualFinish) : ""}
         </span>
 
-        <span style={{ width: 44, textAlign: "right", fontSize: 11, fontWeight: 600,
+        <span style={{ ...numCell, fontSize: 11, fontWeight: 600,
                        color: varianceColor(t.varianceDays) }}>
           {varianceText(t.varianceDays)}
         </span>
-        <span style={{ width: 34, textAlign: "right", fontSize: 11, color: "var(--ink-400)" }}>
+        <span style={{ ...numCell, fontSize: 11, color: "var(--ink-400)" }}>
           {t.isSummary || t.totalFloat == null ? "" : `${t.totalFloat}d`}
         </span>
       </div>
@@ -859,7 +878,7 @@ export default function GanttChart({
               >
                 Code{codeSort === "asc" ? " ▲" : codeSort === "desc" ? " ▼" : ""}
               </span>
-              <span style={{ flex: 1 }}>Task</span>
+              <span style={{ ...headSep, flex: 1 }}>Task</span>
               <span title="The CURRENT schedule from the updated export, rescheduled along the logic links: where an early activity slipped, its successors have already moved out. Actual dates for work that is done, forecast dates for work still to come."
                     style={dateHead}>Start</span>
               <span title="The CURRENT schedule from the updated export, rescheduled along the logic links: where an early activity slipped, its successors have already moved out. Actual dates for work that is done, forecast dates for work still to come."
@@ -880,8 +899,8 @@ export default function GanttChart({
                       ? "Actual/forecast finish minus BL finish, in calendar days."
                       : "Actual/forecast finish minus planned finish, in calendar days. " +
                         "With no baseline loaded this reads 0 on every task."}
-                    style={{ width: 44, textAlign: "right" }}>Var</span>
-              <span style={{ width: 34, textAlign: "right" }}>Float</span>
+                    style={numHead}>Var</span>
+              <span style={numHead}>Float</span>
             </div>
             {rows.map((t, i) => (
               <TaskRow
@@ -966,7 +985,7 @@ export default function GanttChart({
             {bands.map(band => (
               <div key={band.labelDate} style={{
                 position: "absolute", left: xOf(band.start), top: 0, bottom: 0,
-                width: 1, background: "var(--paper-cool)",
+                width: 1, background: "var(--line-soft)",
               }} />
             ))}
           </div>
